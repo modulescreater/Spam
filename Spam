@@ -1,31 +1,62 @@
-# Модуль: spam.py
-# Команда: .spam <количество> <текст>
+# meta developer: @custom_mod
+# requires: asyncio
 
-from hikkatl import loader, utils
+import asyncio
+from .. import loader, utils
+
 
 @loader.tds
-class SpamMod(loader.Module):
-    strings = {"name": "SpamMod"}
+class PureSpamMod(loader.Module):
+    """Надежный модуль для спама без вылетов и рестартов"""
 
-    @loader.command()
+    strings = {"name": "PureSpam"}
+
+    async def client_ready(self, client, db):
+        self.client = client
+        self.db = db
+
+    @loader.owner
     async def spamcmd(self, message):
+        """<кол-во> <текст> - Запустить спам сообщений (работает и по реплаю)"""
         args = utils.get_args_raw(message)
+        reply = await message.get_reply_message()
+
         if not args:
-            await utils.answer(message, "Использование: .spam <количество> <текст>")
-            return
-        
-        parts = args.split(" ", 1)
-        if len(parts) < 2:
-            await utils.answer(message, "Использование: .spam <количество> <текст>")
-            return
-        
-        try:
-            count = int(parts[0])
-            text = parts[1]
-        except:
-            await utils.answer(message, "Ошибка: количество должно быть числом.")
+            await message.edit("<b>❌ Формат: .spam [кол-во] [текст] (или реплай на текст/медиа)</b>")
             return
 
+        split_args = args.split(" ", 1)
+        try:
+            count = int(split_args[0])
+        except ValueError:
+            await message.edit("<b>❌ Первым аргументом должно быть число (количество)!</b>")
+            return
+
+        text = ""
+        if len(split_args) > 1:
+            text = split_args[1]
+        elif reply and reply.text:
+            text = reply.text
+
+        # Если нет ни текста, ни реплая с медиа/текстом
+        if not text and not reply:
+            await message.edit("<b>❌ Напиши текст спама или сделай реплай!</b>")
+            return
+
+        # Удаляем команду вызова, чтобы не засорять чат
         await message.delete()
+
         for _ in range(count):
-            await message.client.send_message(message.chat.id, text)
+            try:
+                if reply and not text:
+                    # Если реплай на медиа или стикер — пересылаем его
+                    await reply.forward_to(message.chat_id)
+                else:
+                    # Иначе отправляем текст
+                    await message.client.send_message(message.chat_id, text)
+                
+                # Небольшая задержка (0.1 сек), чтобы Telegram не выдал флудвейт
+                await asyncio.sleep(0.1)
+            except Exception:
+                # Если поймали ограничение от ТГ, прерываем спам, чтобы бот не завис
+                break
