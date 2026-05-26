@@ -1,0 +1,31 @@
+# Модуль: spam.py
+# Команда: .spam <количество> <текст>
+
+from hikkatl import loader, utils
+
+@loader.tds
+class SpamMod(loader.Module):
+    strings = {"name": "SpamMod"}
+
+    @loader.command()
+    async def spamcmd(self, message):
+        args = utils.get_args_raw(message)
+        if not args:
+            await utils.answer(message, "Использование: .spam <количество> <текст>")
+            return
+        
+        parts = args.split(" ", 1)
+        if len(parts) < 2:
+            await utils.answer(message, "Использование: .spam <количество> <текст>")
+            return
+        
+        try:
+            count = int(parts[0])
+            text = parts[1]
+        except:
+            await utils.answer(message, "Ошибка: количество должно быть числом.")
+            return
+
+        await message.delete()
+        for _ in range(count):
+            await message.client.send_message(message.chat.id, text)
