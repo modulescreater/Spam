@@ -1,4 +1,4 @@
-# meta developer: @custom_mod
+# meta developer: @frozentotem
 # requires: asyncio
 
 import asyncio
@@ -6,30 +6,31 @@ from .. import loader, utils
 
 
 @loader.tds
-class PureSpamMod(loader.Module):
-    """Надежный модуль для спама без вылетов и рестартов"""
+class FastSpamMod(loader.Module):
+    """Супер-быстрый спам от @frozentotem с возможностью остановки"""
 
-    strings = {"name": "PureSpam"}
+    strings = {"name": "FastSpam"}
 
     async def client_ready(self, client, db):
         self.client = client
         self.db = db
+        self.spam_active = True  # Флаг для контроля остановки
 
     @loader.owner
     async def spamcmd(self, message):
-        """<кол-во> <текст> - Запустить спам сообщений (работает и по реплаю)"""
+        """<кол-во> <текст> - Быстрый спам (работает и по реплаю)"""
         args = utils.get_args_raw(message)
         reply = await message.get_reply_message()
 
         if not args:
-            await message.edit("<b>❌ Формат: .spam [кол-во] [текст] (или реплай на текст/медиа)</b>")
+            await message.edit("<b>❌ Формат: .spam [кол-во] [текст] (или реплай)</b>")
             return
 
         split_args = args.split(" ", 1)
         try:
             count = int(split_args[0])
         except ValueError:
-            await message.edit("<b>❌ Первым аргументом должно быть число (количество)!</b>")
+            await message.edit("<b>❌ Укажите число сообщений!</b>")
             return
 
         text = ""
@@ -38,25 +39,37 @@ class PureSpamMod(loader.Module):
         elif reply and reply.text:
             text = reply.text
 
-        # Если нет ни текста, ни реплая с медиа/текстом
         if not text and not reply:
-            await message.edit("<b>❌ Напиши текст спама или сделай реплай!</b>")
+            await message.edit("<b>❌ Напишите текст или сделай реплай!</b>")
             return
 
-        # Удаляем команду вызова, чтобы не засорять чат
         await message.delete()
+        self.spam_active = True  # Включаем режим спама
 
         for _ in range(count):
+            # Проверяем, не ввели ли команду .unspam
+            if not self.spam_active:
+                break
+
             try:
                 if reply and not text:
-                    # Если реплай на медиа или стикер — пересылаем его
                     await reply.forward_to(message.chat_id)
                 else:
-                    # Иначе отправляем текст
                     await message.client.send_message(message.chat_id, text)
                 
-                # Небольшая задержка (0.1 сек), чтобы Telegram не выдал флудвейт
-                await asyncio.sleep(0.1)
+                # Минимальная задержка для максимальной скорости
+                await asyncio.sleep(0.01)
             except Exception:
-                # Если поймали ограничение от ТГ, прерываем спам, чтобы бот не завис
+                # Если словили FloodWait от Telegram, мягко тормозим
                 break
+
+    @loader.owner
+    async def unspamcmd(self, message):
+        """Остановить текущий спам"""
+        if self.spam_active:
+            self.spam_active = False
+            await message.edit("<b>🛑 Спам успешно остановлен!</b>")
+            await asyncio.sleep(2)
+            await message.delete()
+        else:
+            await message.edit("<b>ℹ️ Спам сейчас не запущен.</b>", ttl=3)
